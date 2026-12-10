@@ -1,0 +1,27 @@
+# The stored keys are the point of the service, but they must never be
+# committed: master_keys/ holds private keys in plaintext by design.
+master_keys/
+
+# Local secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# scratch files from the build
+_part*.py
+_t*.py
+_a*.py
+_*.log
+_*.txt
+_copy_keccak.py
+
+# server run logs
+server.out
+server.err
+*.out
+*.err
