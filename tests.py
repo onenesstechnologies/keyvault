@@ -491,5 +491,220 @@ class TestNoNetwork(unittest.TestCase):
                                      "app.py has a live marker: %s" % node.value)
 
 
+# ------------------------------------------------------- G: the vault contract
+class TestVault(unittest.TestCase):
+    """G. the new contract: derive, login, board, and the raw storage."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        os.environ["MASTER_KEYS_TOKEN"] = TOKEN
+        import app as app_module
+        cls.app_module = app_module
+        cls.app_module.KEYS_DIR = Path(cls.tmp.name) / "master_keys"
+        cls.app_module.store = app_module.KeyStore(cls.app_module.KEYS_DIR)
+        from fastapi.testclient import TestClient
+        cls.client = TestClient(cls.app_module.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+        os.environ.pop("MASTER_KEYS_TOKEN", None)
+
+    def _post(self, body, token=TOKEN):
+        headers = {"Authorization": "Bearer %s" % token} if token else {}
+        return self.client.post("/store", json=body, headers=headers)
+
+    def _login(self, username="1NESS", password="072316"):
+        return self.client.post("/auth/login",
+                                 json={"username": username,
+                                       "password": password})
+
+    # ----------------------------------------------------------- /derive
+    def test_11_derive_returns_the_address_of_a_public_key(self):
+        kp = _keypair(401)
+        r = self.client.post("/derive", json={"pubkey": kp["pubkey"]})
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(body["address"], kp["address"])
+        self.assertEqual(body["pubkey"], kp["pubkey"])
+
+    def test_12_derive_needs_no_token(self):
+        kp = _keypair(402)
+        r = self.client.post("/derive", json={"pubkey": kp["pubkey"]})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["address"], kp["address"])
+
+    def test_13_derive_rejects_a_bad_pubkey(self):
+        r = self.client.post("/derive", json={"pubkey": "0x04zz"})
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["detail"]["error"], "invalid_pubkey")
+
+    # ------------------------------------------------------- /auth/login
+    def test_14_login_with_the_right_credentials_returns_a_token(self):
+        r = self._login()
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertTrue(body["token"])
+        self.assertEqual(body["username"], "1NESS")
+        self.assertGreater(body["expires_in"], 0)
+
+    def test_15_login_with_the_wrong_password_is_401(self):
+        r = self._login(password="wrong")
+        self.assertEqual(r.status_code, 401)
+        r = self._login(username="nobody")
+        self.assertEqual(r.status_code, 401)
+
+    def test_16_login_never_returns_the_password(self):
+        r = self._login()
+        self.assertNotIn("072316", r.text)
+        self.assertNotIn("password", r.json())
+
+    # ------------------------------------------------------------ /board
+    def test_17_board_needs_a_session_or_the_token(self):
+        r = self.client.get("/board")
+        self.assertEqual(r.status_code, 401)
+        r = self.client.get("/board",
+                            headers={"Authorization": "Bearer nope"})
+        self.assertEqual(r.status_code, 401)
+
+    def test_18_board_opens_with_a_session_token(self):
+        session = self._login().json()["token"]
+        r = self.client.get("/board",
+                            headers={"Authorization": "Bearer %s" % session})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("records", r.json())
+        self.assertIn("keys", r.json())
+        self.assertIn("count", r.json())
+
+    def test_19_board_opens_with_the_write_token(self):
+        r = self.client.get("/board",
+                            headers={"Authorization": "Bearer %s" % TOKEN})
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def test_20_board_shows_the_key_pair_raw_with_balance_and_chain(self):
+        kp = _keypair(403)
+        body = dict(kp, source="trustwallet_mt19937", balance="1.25",
+                    chain="ethereum", note="vault test")
+        r = self._post(body)
+        self.assertEqual(r.status_code, 201, r.text)
+
+        session = self._login().json()["token"]
+        r = self.client.get("/board",
+                            headers={"Authorization": "Bearer %s" % session})
+        self.assertEqual(r.status_code, 200)
+        recs = [x for x in r.json()["records"]
+                if x["address"] == kp["address"]]
+        self.assertEqual(len(recs), 1)
+        rec = recs[0]
+        # RAW: the private key is shown exactly as it was stored
+        self.assertEqual(rec["privkey"], kp["privkey"])
+        self.assertEqual(rec["pubkey"], kp["pubkey"])
+        # the caller's own balance and chain come back untouched
+        self.assertEqual(rec["balance"], "1.25")
+        self.assertEqual(rec["chain"], "ethereum")
+
+    def test_20b_the_board_draws_one_entry_per_key_pair(self):
+        """A revision appends a reading; the board shows the latest one."""
+        kp = _keypair(411)
+        first = dict(kp, source="trustwallet_mt19937", balance="1.0",
+                     chain="ethereum")
+        self.assertEqual(self._post(first).status_code, 201)
+        self.assertEqual(self._post(dict(first, balance="2.0")).status_code,
+                         200)
+
+        session = self._login().json()["token"]
+        r = self.client.get("/board",
+                            headers={"Authorization": "Bearer %s" % session})
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        keys = [x for x in data["keys"] if x["address"] == kp["address"]]
+        self.assertEqual(len(keys), 1, "one key pair, one card")
+        self.assertEqual(keys[0]["balance"], "2.0", "the latest reading")
+        self.assertEqual(keys[0]["readings"], 2)
+        # the history is still there, in full
+        self.assertEqual(len([x for x in data["records"]
+                              if x["address"] == kp["address"]]), 2)
+
+    # ---------------------------------------------- the storage outcomes
+    def test_21_a_public_key_only_record_writes_no_txt(self):
+        kp = _keypair(404)
+        r = self._post({"pubkey": kp["pubkey"], "source": "pubkey_only",
+                         "balance": "0", "chain": "base"})
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertEqual(r.json()["stored"], "new")
+
+        root = self.app_module.KEYS_DIR
+        self.assertTrue((root / ("%s.json" % kp["address"])).exists())
+        self.assertFalse((root / ("%s.txt" % kp["address"])).exists(),
+                         "a record with no private key must not write a .txt")
+
+    def test_22_a_new_balance_is_a_revision_and_is_appended(self):
+        kp = _keypair(405)
+        first = dict(kp, source="trustwallet_mt19937", balance="1.0",
+                     chain="ethereum")
+        r = self._post(first)
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertEqual(r.json()["stored"], "new")
+
+        second = dict(first, balance="2.0")
+        r = self._post(second)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["stored"], "revision")
+
+        recs = self.app_module.store.read_records(kp["address"])
+        self.assertEqual(len(recs), 2)
+        self.assertEqual([x["balance"] for x in recs], ["1.0", "2.0"])
+
+    def test_23_the_same_reading_twice_is_a_duplicate(self):
+        kp = _keypair(406)
+        body = dict(kp, source="trustwallet_mt19937", balance="3.0",
+                    chain="ethereum")
+        self.assertEqual(self._post(body).json()["stored"], "new")
+        r = self._post(body)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["stored"], "duplicate")
+
+    def test_24_a_wrong_address_is_422_and_nothing_is_written(self):
+        kp = _keypair(407)
+        bad = dict(kp, source="s", address="0x" + "11" * 20)
+        root = self.app_module.KEYS_DIR
+        before = sorted(p.name for p in root.iterdir())
+        r = self._post(bad)
+        self.assertEqual(r.status_code, 422, r.text)
+        self.assertEqual(r.json()["error"], "address_mismatch")
+        after = sorted(p.name for p in root.iterdir())
+        self.assertEqual(before, after, "422 wrote files")
+
+    def test_25_a_privkey_that_does_not_match_the_pubkey_is_422(self):
+        kp = _keypair(408)
+        bad = dict(kp, source="s", privkey="0x" + "%064x" % 409)
+        r = self._post(bad)
+        self.assertEqual(r.status_code, 422, r.text)
+        self.assertEqual(r.json()["error"], "pubkey_mismatch")
+
+    # ---------------------------------------------------------- the page
+    def test_26_the_cover_page_is_served(self):
+        r = self.client.get("/ui/")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("KEYVAULT", r.text)
+        self.assertIn("/ui/app.js", r.text)
+
+    def test_27_the_static_assets_are_served(self):
+        for path in ("/ui/style.css", "/ui/app.js"):
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 200, path)
+            self.assertTrue(r.text)
+
+    def test_28_the_page_has_no_third_party_urls(self):
+        """No CDN: the cover page must not reach out for anything."""
+        for name in ("index.html", "style.css", "app.js"):
+            src = (self.app_module.WEB_DIR / name).read_text(encoding="utf-8")
+            for marker in ("http://", "https://", "//cdn", "cdnjs", "unpkg",
+                           "jsdelivr", "googleapis"):
+                self.assertNotIn(marker, src,
+                                 "%s holds %s" % (name, marker))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

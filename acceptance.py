@@ -1,14 +1,19 @@
-"""acceptance.py -- run the four acceptance steps against a live server.
+"""acceptance.py -- run the acceptance steps against a live server.
 
     python acceptance.py [--base http://127.0.0.1:8000] [--token ENVNAME]
 
 Starts nothing itself: point it at a running uvicorn and it will
 
-  1. POST a valid pair          -> expect 201, both files exist, .txt holds
+  1. POST a valid key pair      -> expect 201, both files exist, .txt holds
                                    only the key
   2. POST the same pair again   -> expect 200 duplicate, still one file
   3. POST a mismatched address  -> expect 422, nothing written
   4. GET  /health               -> expect a count that matches the disk
+  5. POST /derive               -> expect the address that owns the key
+  6. POST /auth/login           -> expect a session token
+  7. GET  /board                -> expect the key pair RAW, with the
+                                   balance and chain that were sent
+  8. GET  /ui/                  -> expect the cover page
 
 and print every request, response and file listing, so the result can be
 read without trusting the summary line.
@@ -70,7 +75,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8000")
     ap.add_argument("--token", default="MASTER_KEYS_TOKEN")
-    ap.add_argument("--keys", default=str(HERE / "master_keys"))
+    ap.add_argument("--keys",
+                    default=os.environ.get("KEYS_DIR")
+                    or str(HERE / "master_keys"))
     args = ap.parse_args()
 
     token = os.environ.get(args.token)
@@ -81,7 +88,8 @@ def main() -> int:
     base = args.base.rstrip("/")
     keys_dir = Path(args.keys)
     kp = keypair(1)
-    body = dict(kp, source="trustwallet_mt19937", note="acceptance run")
+    body = dict(kp, source="trustwallet_mt19937", note="acceptance run",
+                balance="1.25", chain="ethereum")
     failures = []
 
     # ---------------------------------------------------------------- step 1
@@ -185,13 +193,83 @@ def main() -> int:
     print("GET / -> endpoints: %s" % sorted(root.get("endpoints", {})))
     print("GET / -> curl example: %s" % root.get("example", {}).get("curl"))
 
+    # ---------------------------------------------------------------- step 5
+    print(STEP)
+    print("STEP 5  POST /derive -> the address that owns the public key")
+    print(STEP)
+    status, text = request("POST", base + "/derive", {"pubkey": kp["pubkey"]})
+    show("POST /derive", status, text)
+    if status != 200:
+        failures.append("step 5: expected 200, got %s" % status)
+    else:
+        derived = json.loads(text).get("address")
+        print("   derived address: %s" % derived)
+        print("   matches the key : %s" % (derived == kp["address"]))
+        if derived != kp["address"]:
+            failures.append("step 5: derived %s, expected %s"
+                            % (derived, kp["address"]))
+
+    # ---------------------------------------------------------------- step 6
+    print(STEP)
+    print("STEP 6  POST /auth/login -> a session token for the board")
+    print(STEP)
+    status, text = request("POST", base + "/auth/login",
+                           {"username": os.environ.get("VAULT_USERNAME",
+                                                      "1NESS"),
+                            "password": os.environ.get("VAULT_PASSWORD",
+                                                      "072316")})
+    show("POST /auth/login", status, text)
+    session = None
+    if status != 200:
+        failures.append("step 6: expected 200, got %s" % status)
+    else:
+        session = json.loads(text).get("token")
+        print("   session token issued: %s" % bool(session))
+        if not session:
+            failures.append("step 6: no session token in the response")
+
+    # ---------------------------------------------------------------- step 7
+    print(STEP)
+    print("STEP 7  GET /board -> the key pair RAW, with balance and chain")
+    print(STEP)
+    status, text = request("GET", base + "/board", None, session or token)
+    show("GET /board", status, text)
+    if status != 200:
+        failures.append("step 7: expected 200, got %s" % status)
+    else:
+        data = json.loads(text)
+        keys = [k for k in data.get("keys", [])
+                if k.get("address") == kp["address"]]
+        if not keys:
+            failures.append("step 7: the stored key is not on the board")
+        else:
+            key = keys[0]
+            print("   private key on the board: %s" % key.get("privkey"))
+            print("   balance              : %s" % key.get("balance"))
+            print("   chain                : %s" % key.get("chain"))
+            if key.get("privkey") != kp["privkey"]:
+                failures.append("step 7: the private key is not raw")
+            if key.get("balance") != body.get("balance"):
+                failures.append("step 7: the balance did not come back")
+
+    # ---------------------------------------------------------------- step 8
+    print(STEP)
+    print("STEP 8  GET /ui/ -> the cover page")
+    print(STEP)
+    status, text = request("GET", base + "/ui/")
+    print("GET /ui/ -> HTTP %s, %d bytes" % (status, len(text)))
+    if status != 200:
+        failures.append("step 8: expected 200, got %s" % status)
+    elif "KEYVAULT" not in text:
+        failures.append("step 8: the cover page did not render")
+
     print(STEP)
     if failures:
         print("ACCEPTANCE FAILED")
         for f in failures:
             print("  - %s" % f)
         return 1
-    print("ACCEPTANCE PASSED: 4/4 steps")
+    print("ACCEPTANCE PASSED: 8/8 steps")
     return 0
 
 

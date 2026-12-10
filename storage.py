@@ -123,6 +123,40 @@ class KeyStore:
                 rows.append(row)
         return rows
 
+    def read_all_records(self) -> list[dict]:
+        """Every stored record, across every address.
+
+        The whole history, in the order it was written: a revision adds a
+        record rather than replacing one, so an address can appear more
+        than once here.  Nothing is dropped.
+        """
+        out: list[dict] = []
+        for address in self.addresses():
+            for rec in self.read_records(address):
+                item = dict(rec)
+                item.setdefault("address", address)
+                out.append(item)
+        return out
+
+    def read_latest_records(self) -> list[dict]:
+        """One entry per key pair: the most recent reading of each address.
+
+        This is what the board draws.  A revision appends a new reading, so
+        the LATEST one carries the current balance and chain -- but the
+        earlier readings are not thrown away: they stay on disk, and each
+        entry says how many there are in "readings".
+        """
+        out: list[dict] = []
+        for address in self.addresses():
+            recs = self.read_records(address)
+            if not recs:
+                continue
+            latest = dict(recs[-1])
+            latest.setdefault("address", address)
+            latest["readings"] = len(recs)
+            out.append(latest)
+        return out
+
 
     # ----------------------------------------------------------------- writes
     def _write_json(self, address: str, records: list[dict]) -> None:
@@ -151,14 +185,20 @@ class KeyStore:
                 writer.writerow(INDEX_HEADER)
             writer.writerow([address.lower(), source, privkey, stored_at])
 
-    def _write_txt(self, address: str, privkey: str) -> None:
+    def _write_txt(self, address: str, privkey: str | None) -> None:
         """Write <address>.txt: ONLY the private key, one line, 0x + 64 hex.
 
         Written exactly once per address.  If the file already exists it is
         left completely alone -- the first key that arrived for this address
         keeps the paste target, and the second key is preserved in the .json
         and in index.csv instead of destroying it.
+
+        A record that carries no private key at all (a public key on its own)
+        has nothing to paste into MetaMask, so no .txt is written for it.
+        The .txt appears later if the private key ever turns up.
         """
+        if not privkey:
+            return
         path = self.txt_path(address)
         if path.exists():
             return
@@ -171,16 +211,27 @@ class KeyStore:
             return
 
     def store(self, record: dict) -> dict:
-        """Store one verified key pair.
+        """Store one verified key pair, exactly as it was handed over.
 
         Returns a dict describing what happened:
-            {"stored": "new" | "duplicate" | "conflict", ...}
+            {"stored": "new" | "duplicate" | "revision" | "conflict", ...}
 
         The caller has already verified the pair; this method assumes the
         record's fields are consistent with each other.
+
+        Four outcomes, and the difference between the last three is the
+        whole point of keeping a LIST of records per address:
+
+          new         first time this address is seen
+          duplicate   the same key pair, the same balance and chain: nothing
+                      is written, nothing is changed
+          revision    the SAME key pair, but a different balance or chain:
+                      the new reading is APPENDED, so the history of what the
+                      balance was is preserved and the .txt is not rewritten
+          conflict    a DIFFERENT key for a known address: both are kept
         """
         address = record["address"].lower()
-        privkey = record["privkey"]
+        privkey = record.get("privkey") or ""
         source = record.get("source") or ""
         stored_at = record.get("stored_at") or utc_now_iso()
 
@@ -188,11 +239,20 @@ class KeyStore:
             existing = self.read_records(address)
 
             if existing:
-                # Same address already known.  Is it the same key?
                 for rec in existing:
-                    if rec.get("privkey", "").lower() == privkey.lower():
+                    if not self._same_pair(rec, record):
+                        continue
+                    if self._same_reading(rec, record):
                         return {"stored": "duplicate", "address": address,
                                 "records": len(existing)}
+                    # Same key, new balance or chain: append the new reading.
+                    # Nothing is deleted and the .txt keeps its original key.
+                    existing.append(record)
+                    self._write_json(address, existing)
+                    self._append_index(address, source, privkey, stored_at)
+                    self._write_txt(address, privkey)
+                    return {"stored": "revision", "address": address,
+                            "records": len(existing)}
                 # A different key for a known address: a conflict.  Keep BOTH.
                 existing.append(record)
                 self._write_json(address, existing)
@@ -206,6 +266,35 @@ class KeyStore:
             self._write_txt(address, privkey)
             self._append_index(address, source, privkey, stored_at)
             return {"stored": "new", "address": address, "records": 1}
+
+    # ---------------------------------------------------------------- identity
+    @staticmethod
+    def _same_pair(a: dict, b: dict) -> bool:
+        """True when two records describe the SAME key pair.
+
+        Two records with private keys are compared by the private key.  When
+        one of them carries no private key at all (a public key on its own)
+        the public key decides, because the address is derived from it and
+        two different private keys cannot share one address.
+        """
+        pa = (a.get("privkey") or "").strip().lower()
+        pb = (b.get("privkey") or "").strip().lower()
+        if pa and pb:
+            return pa == pb
+        return ((a.get("pubkey") or "").strip().lower()
+                == (b.get("pubkey") or "").strip().lower())
+
+    @staticmethod
+    def _same_reading(a: dict, b: dict) -> bool:
+        """True when two records also agree on balance, chain and key bytes.
+
+        A record that carries a private key and one that does not are NOT
+        the same reading: the second one adds information (the key itself),
+        so it is appended rather than swallowed as a duplicate.
+        """
+        return ((a.get("privkey") or "") == (b.get("privkey") or "")
+                and (a.get("balance") or "") == (b.get("balance") or "")
+                and (a.get("chain") or "") == (b.get("chain") or ""))
 
     # ------------------------------------------------------------------ misc
     def summary(self) -> dict[str, Any]:

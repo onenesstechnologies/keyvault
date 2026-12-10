@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>keyvault &mdash; the vault</title>
+<link rel="stylesheet" href="/ui/style.css" />
+</head>
+<body>
+
+<div class="vault">
+
+  <!-- ------------------------------------------------------ the cover page -->
+  <section id="cover" class="cover">
+
+    <div class="scene" aria-hidden="true">
+      <div class="lock" id="lock">
+        <div class="shackle"></div>
+        <div class="body">
+          <div class="face front">
+            <div class="keyhole"><span></span></div>
+            <div class="plate">VAULT</div>
+          </div>
+          <div class="face back"></div>
+          <div class="face right"></div>
+          <div class="face left"></div>
+          <div class="face top"></div>
+          <div class="face bottom"></div>
+        </div>
+        <div class="shadow"></div>
+      </div>
+    </div>
+
+    <h1 class="wordmark">KEYVAULT</h1>
+    <p class="tag">keys stored raw &middot; balance and chain as sent</p>
+
+    <form id="login" class="login" autocomplete="off">
+      <label class="field">
+        <span>USER</span>
+        <input id="username" name="username" type="text"
+               value="1NESS" spellcheck="false" autocapitalize="off" />
+      </label>
+      <label class="field">
+        <span>PASS</span>
+        <input id="password" name="password" type="password"
+               value="072316" spellcheck="false" />
+      </label>
+      <button type="submit" id="unlock" class="unlock">UNLOCK</button>
+    </form>
+
+    <p id="msg" class="msg" role="status"></p>
+
+    <p class="foot">
+      the vault never asks a chain anything &middot; a balance that arrives
+      is a balance you sent
+    </p>
+  </section>
+
+  <!-- ------------------------------------------------------ the vault board -->
+  <section id="board" class="board" hidden>
+    <header class="bar">
+      <h2>THE VAULT</h2>
+      <span id="count" class="count"></span>
+      <button id="lockagain" class="lockagain" type="button">LOCK</button>
+    </header>
+    <div id="rows" class="rows"></div>
+    <p id="empty" class="empty" hidden>the vault is empty &mdash; nothing stored yet</p>
+  </section>
+
+</div>
+
+<script src="/ui/app.js"></script>
+</body>
+</html>

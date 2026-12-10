@@ -1,0 +1,442 @@
+/* keyvault -- the cover page and the vault board.
+   No CDN, no build step, no framework: one stylesheet, one script. */
+
+:root {
+  --bg: #0b0d12;
+  --bg2: #121722;
+  --gold: #d8b26a;
+  --gold-dim: #8a7343;
+  --ink: #e8e4da;
+  --muted: #8b93a3;
+  --line: #222a38;
+  --ok: #6fcf97;
+  --bad: #eb5757;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--mono);
+  min-height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(1200px 700px at 50% -10%, #1b2233 0%, transparent 60%),
+    radial-gradient(900px 600px at 50% 110%, #141a26 0%, transparent 60%),
+    var(--bg);
+}
+
+.vault {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+}
+
+/* --------------------------------------------------------------- the cover */
+
+.cover {
+  width: 100%;
+  max-width: 420px;
+  text-align: center;
+  animation: rise .7s cubic-bezier(.2,.8,.2,1) both;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.wordmark {
+  margin: 26px 0 2px;
+  font-size: 30px;
+  letter-spacing: .42em;
+  text-indent: .42em;
+  font-weight: 600;
+  color: var(--gold);
+  text-shadow: 0 0 22px rgba(216,178,106,.28);
+}
+
+.tag {
+  margin: 0 0 26px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------- the CSS-3D lock */
+
+.scene {
+  height: 210px;
+  perspective: 900px;
+  perspective-origin: 50% 42%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.lock {
+  position: relative;
+  width: 132px;
+  height: 156px;
+  transform-style: preserve-3d;
+  transform: rotateX(-14deg) rotateY(-18deg);
+  animation: sway 5.5s ease-in-out infinite;
+  transition: transform .9s cubic-bezier(.2,.9,.25,1);
+}
+
+@keyframes sway {
+  0%, 100% { transform: rotateX(-14deg) rotateY(-18deg); }
+  50%      { transform: rotateX(-8deg)  rotateY(-4deg); }
+}
+
+/* the shackle: a U of two posts and a bridge */
+.shackle {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 62px;
+  height: 62px;
+  margin-left: -31px;
+  border: 11px solid var(--gold);
+  border-bottom: none;
+  border-radius: 30px 30px 0 0;
+  transform-origin: 50% 100%;
+  transform: rotateX(0deg);
+  transition: transform .8s cubic-bezier(.5,-0.3,.3,1.6);
+  box-shadow: inset 0 3px 0 rgba(255,255,255,.16);
+}
+
+/* the body: six faces of a box, built with transforms */
+.body {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 132px;
+  height: 116px;
+  transform-style: preserve-3d;
+}
+
+.face {
+  position: absolute;
+  background: linear-gradient(150deg, #2a3143 0%, #1a2030 60%, #151a26 100%);
+  border: 1px solid var(--line);
+}
+
+.face.front {
+  width: 132px; height: 116px;
+  transform: translateZ(26px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+}
+
+.face.back {
+  width: 132px; height: 116px;
+  transform: rotateY(180deg) translateZ(26px);
+}
+
+.face.right {
+  width: 52px; height: 116px;
+  left: 80px;
+  transform: rotateY(90deg) translateZ(26px);
+  background: linear-gradient(200deg, #232a3a 0%, #141a26 100%);
+}
+
+.face.left {
+  width: 52px; height: 116px;
+  left: 0;
+  transform: rotateY(-90deg) translateZ(26px);
+  background: linear-gradient(200deg, #1d2432 0%, #10151f 100%);
+}
+
+.face.top {
+  width: 132px; height: 52px;
+  top: 0;
+  transform: rotateX(90deg) translateZ(26px);
+  background: linear-gradient(180deg, #2f3749 0%, #1d2432 100%);
+}
+
+.face.bottom {
+  width: 132px; height: 52px;
+  bottom: 0;
+  transform: rotateX(-90deg) translateZ(26px);
+  background: linear-gradient(0deg, #121722 0%, #1a2030 100%);
+}
+
+.keyhole {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #0a0d13;
+  border: 2px solid var(--gold-dim);
+  position: relative;
+  transition: box-shadow .5s ease, border-color .5s ease;
+}
+
+.keyhole span {
+  position: absolute;
+  left: 50%;
+  top: 20px;
+  width: 6px;
+  height: 16px;
+  margin-left: -3px;
+  background: #0a0d13;
+  border-left: 2px solid var(--gold-dim);
+  border-right: 2px solid var(--gold-dim);
+  border-radius: 0 0 4px 4px;
+}
+
+.plate {
+  font-size: 9px;
+  letter-spacing: .34em;
+  color: var(--gold-dim);
+}
+
+.shadow {
+  position: absolute;
+  left: -34px;
+  bottom: -34px;
+  width: 200px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,.62), transparent 70%);
+  filter: blur(6px);
+  transform: translateZ(-30px) rotateX(90deg);
+}
+
+/* unlocked: the shackle swings up, the keyhole lights */
+.lock.unlocked {
+  animation: none;
+  transform: rotateX(-8deg) rotateY(-30deg) translateY(-6px);
+}
+
+.lock.unlocked .shackle {
+  transform: rotateX(-62deg) translateY(-4px);
+}
+
+.lock.unlocked .keyhole {
+  border-color: var(--ok);
+  box-shadow: 0 0 16px rgba(111,207,151,.55);
+}
+
+.lock.unlocked .keyhole span {
+  border-color: var(--ok);
+}
+
+.lock.shake {
+  animation: shake .42s cubic-bezier(.36,.07,.19,.97) both;
+}
+
+@keyframes shake {
+  10%, 90% { transform: rotateX(-14deg) rotateY(-14deg) translateX(-3px); }
+  20%, 80% { transform: rotateX(-14deg) rotateY(-22deg) translateX(5px); }
+  30%, 50%, 70% { transform: rotateX(-14deg) rotateY(-18deg) translateX(-6px); }
+  40%, 60% { transform: rotateX(-14deg) rotateY(-18deg) translateX(6px); }
+}
+
+/* ------------------------------------------------------------- the form */
+
+.login {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 10px 12px;
+  transition: border-color .25s ease;
+}
+
+.field:focus-within { border-color: var(--gold-dim); }
+
+.field span {
+  font-size: 10px;
+  letter-spacing: .22em;
+  color: var(--muted);
+  width: 44px;
+}
+
+.field input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 14px;
+  letter-spacing: .08em;
+}
+
+.unlock {
+  margin-top: 6px;
+  padding: 13px;
+  background: linear-gradient(180deg, #e0bd77 0%, #b8934c 100%);
+  color: #191308;
+  border: none;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .3em;
+  text-indent: .3em;
+  cursor: pointer;
+  transition: transform .12s ease, filter .2s ease;
+}
+
+.unlock:hover { filter: brightness(1.08); }
+.unlock:active { transform: translateY(1px); }
+.unlock[disabled] { opacity: .55; cursor: progress; }
+
+.msg {
+  min-height: 18px;
+  margin: 14px 0 0;
+  font-size: 11px;
+  letter-spacing: .14em;
+  color: var(--bad);
+}
+
+.msg.ok { color: var(--ok); }
+
+.foot {
+  margin: 26px 0 0;
+  color: #5d6575;
+  font-size: 10px;
+  line-height: 1.7;
+  letter-spacing: .06em;
+}
+
+/* ------------------------------------------------------------- the board */
+
+.board {
+  width: 100%;
+  max-width: 1060px;
+  animation: rise .5s ease both;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bar h2 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: .34em;
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.count {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: .12em;
+}
+
+.lockagain {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 4px;
+  padding: 8px 16px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: .22em;
+  cursor: pointer;
+  transition: color .2s ease, border-color .2s ease;
+}
+
+.lockagain:hover { color: var(--gold); border-color: var(--gold-dim); }
+
+.rows {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+}
+
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 16px;
+  transition: border-color .2s ease, transform .2s ease;
+}
+
+.card:hover { border-color: var(--gold-dim); transform: translateY(-2px); }
+
+.card .addr {
+  font-size: 12px;
+  color: var(--ink);
+  word-break: break-all;
+  margin-bottom: 12px;
+  line-height: 1.5;
+}
+
+.card dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  gap: 7px 10px;
+  font-size: 11px;
+}
+
+.card dt {
+  color: var(--muted);
+  letter-spacing: .12em;
+  font-size: 9px;
+  padding-top: 2px;
+}
+
+.card dd {
+  margin: 0;
+  word-break: break-all;
+  color: #cdd3e0;
+  line-height: 1.5;
+}
+
+.card dd.raw { color: var(--gold); }
+
+.pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 10px;
+  color: var(--gold);
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-align: center;
+  padding: 40px 0;
+}
+
+@media (max-width: 560px) {
+  .rows { grid-template-columns: 1fr; }
+  .wordmark { font-size: 23px; }
+}

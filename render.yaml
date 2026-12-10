@@ -1,0 +1,34 @@
+# render.yaml -- the blueprint for the keyvault web service.
+#
+# The vault writes its keys to a mounted disk, because the build directory
+# does not survive a redeploy.  MASTER_KEYS_TOKEN is NOT in this file: set
+# it in the dashboard (or with the API) so the write token never lands in
+# git.
+#
+#   render blueprint launch
+#
+services:
+  - type: web
+    name: keypairvault
+    runtime: python
+    plan: starter
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    disk:
+      name: keyvault-keys
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: KEYS_DIR
+        value: /var/data/master_keys
+      - key: VAULT_USERNAME
+        value: 1NESS
+      - key: VAULT_PASSWORD
+        value: 072316
+      # MASTER_KEYS_TOKEN is set separately, never here.
